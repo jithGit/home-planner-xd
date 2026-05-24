@@ -1,0 +1,64 @@
+{
+  "joints": [
+    {
+      "id": "j1",
+      "x": 300,
+      "y": 200
+    },
+    {
+      "id": "j2",
+      "x": 700,
+      "y": 200
+    },
+    {
+      "id": "j3",
+      "x": 700,
+      "y": 500
+    },
+    {
+      "id": "j4",
+      "x": 300,
+      "y": 500
+    }
+  ],
+  "walls": [
+    {
+      "id": "w1",
+      "jointStart": "j1",
+      "jointEnd": "j2",
+      "thickness": 20
+    },
+    {
+      "id": "w2",
+      "jointStart": "j2",
+      "jointEnd": "j3",
+      "thickness": 20
+    },
+    {
+      "id": "w3",
+      "jointStart": "j3",
+      "jointEnd": "j4",
+      "thickness": 20
+    },
+    {
+      "id": "w4",
+      "jointStart": "j4",
+      "jointEnd": "j1",
+      "thickness": 20
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "joints": [
+        "j1",
+        "j2",
+        "j3",
+        "j4"
+      ],
+      "name": "Starting Room",
+      "color": "hsla(210, 100%, 65%, 0.15)"
+    }
+  ],
+  "fixtures": []
+}

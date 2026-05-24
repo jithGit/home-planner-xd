@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HomePlanner XD - 2D CAD BIM Floor Planner</title>
+  <!-- Google Fonts & FontAwesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+  <!-- Konva Canvas Library -->
+  <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
+</head>
+<body>
+  <div id="app-container">
+    <!-- Header -->
+    <header>
+      <div class="logo-section">
+        <i class="fa-solid fa-drafting-compass"></i>
+        <h1>HomePlanner XD</h1>
+        <span>2D BIM ENGINE</span>
+      </div>
+      <div class="global-actions">
+        <button class="btn-secondary" id="action-reset" title="Clear current canvas layout">
+          <i class="fa-solid fa-rotate-left"></i> Reset Template
+        </button>
+        <button class="btn-secondary" id="action-import" title="Import floor plan JSON">
+          <i class="fa-solid fa-file-import"></i> Import Plan
+          <input type="file" id="import-file-input" accept=".json" style="display: none;">
+        </button>
+        <button class="btn-primary" id="action-export" title="Export floor plan schema">
+          <i class="fa-solid fa-download"></i> Save CAD Schema
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace -->
+    <div id="workspace">
+      <!-- Left Panel: CAD tools and item creation -->
+      <aside id="left-panel">
+        <div>
+          <h3 class="panel-section-title">Design Tools</h3>
+          <div class="tool-grid">
+            <button class="tool-btn active" id="tool-select" data-mode="select" title="Select, move, and edit elements (V)">
+              <i class="fa-solid fa-mouse-pointer"></i>
+              <span>Select / Edit</span>
+            </button>
+            <button class="tool-btn" id="tool-wall" data-mode="draw_wall" title="Draw double lines connected walls (W)">
+              <i class="fa-solid fa-pencil"></i>
+              <span>Draw Wall</span>
+            </button>
+            <button class="tool-btn" id="tool-door" data-mode="add_door" title="Place a swing door onto a wall (D)">
+              <i class="fa-solid fa-door-open"></i>
+              <span>Add Door</span>
+            </button>
+            <button class="tool-btn" id="tool-window" data-mode="add_window" title="Place a framed window onto a wall (G)">
+              <i class="fa-solid fa-window-maximize"></i>
+              <span>Add Window</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="panel-section-title">BIM Room Library</h3>
+          <div class="catalog-list" id="room-builder-list">
+            <div class="catalog-item" id="btn-create-room" title="Group connected vertices to form a shaded room area">
+              <i class="fa-solid fa-vector-square"></i>
+              <div class="catalog-item-info">
+                <span class="catalog-item-title">Define Shaded Room</span>
+                <span class="catalog-item-desc">Autobinds loop of points</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hint-card">
+          <h4><i class="fa-solid fa-lightbulb"></i> CAD Editor Tip</h4>
+          <p id="editor-hint">Select / Edit Mode: Drag the circular wall joints to adjust room dimensions. Clicking on a wall or fixture will open its properties inspector.</p>
+        </div>
+      </aside>
+
+      <!-- Main Canvas Container -->
+      <main id="stage-container">
+        <!-- Floating Canvas indicators -->
+        <div id="stage-overlay">
+          <div class="canvas-badge">
+            <span id="canvas-mode-indicator">Interactive Select Mode</span>
+          </div>
+        </div>
+
+        <!-- Canvas Zoom Widget -->
+        <div class="zoom-widget">
+          <button class="zoom-btn" id="zoom-in" title="Zoom In"><i class="fa-solid fa-plus"></i></button>
+          <button class="zoom-btn" id="zoom-out" title="Zoom Out"><i class="fa-solid fa-minus"></i></button>
+          <button class="zoom-btn" id="zoom-fit" title="Fit Layout to Screen"><i class="fa-solid fa-compress"></i></button>
+        </div>
+      </main>
+
+      <!-- Right Panel: Inspector and Real-time Schema -->
+      <aside id="right-panel">
+        <div>
+          <h3 class="panel-section-title">Properties Inspector</h3>
+          <div id="properties-inspector">
+            <div class="empty-properties">
+              <i class="fa-solid fa-sliders"></i>
+              <span>Click on any wall, joint, room, or door to inspect and adjust metrics.</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="panel-section-title">Project Statistics</h3>
+          <div class="analytics-list">
+            <div class="analytics-item">
+              <span class="analytics-label"><i class="fa-solid fa-chart-area"></i> Total Footprint</span>
+              <span class="analytics-value" id="stats-total-area">0.00 m²</span>
+            </div>
+            <div class="analytics-item">
+              <span class="analytics-label"><i class="fa-solid fa-arrows-left-right"></i> Walls / Joints</span>
+              <span class="analytics-value" id="stats-walls-joints">0 / 0</span>
+            </div>
+            <div class="analytics-item">
+              <span class="analytics-label"><i class="fa-solid fa-door-closed"></i> Fixtures</span>
+              <span class="analytics-value" id="stats-fixtures">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="schema-tab-container">
+          <h3 class="panel-section-title">BIM Schema (data.json)</h3>
+          <pre class="schema-viewer" id="schema-viewer-code"></pre>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Status Bar -->
+    <footer>
+      <div class="status-left" id="status-coords">
+        <i class="fa-solid fa-crosshairs"></i> X: 0px (0.00m) | Y: 0px (0.00m)
+      </div>
+      <div class="status-right">
+        <div class="status-item">
+          <i class="fa-solid fa-border-all"></i> Grid: Snap Active (25cm)
+        </div>
+        <div class="status-item">
+          <i class="fa-solid fa-keyboard"></i> Shift: Orthogonal Wall Snap
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Orchestration Application Controller module -->
+  <script type="module">
+    import { MathEngine } from './mathEngine.js';
+    import { CADRenderer } from './renderer.js';
+
+    // Application state store
+    let appData = {
+      joints: [],
+      walls: [],
+      rooms: [],
+      fixtures: []
+    };
+
+    // Default template fallback to guarantee work offline
+    const defaultTemplate = {
+      "joints": [
+        { "id": "j1", "x": 150, "y": 100 },
+        { "id": "j2", "x": 650, "y": 100 },
+        { "id": "j3", "x": 650, "y": 450 },
+        { "id": "j4", "x": 150, "y": 450 },
+        { "id": "j5", "x": 400, "y": 100 },
+        { "id": "j6", "x": 400, "y": 450 }
+      ],
+      "walls": [
+        { "id": "w1", "jointStart": "j1", "jointEnd": "j5", "thickness": 15 },
+        { "id": "w2", "jointStart": "j5", "jointEnd": "j2", "thickness": 15 },
+        { "id": "w3", "jointStart": "j2", "jointEnd": "j3", "thickness": 15 },
+        { "id": "w4", "jointStart": "j3", "jointEnd": "j6", "thickness": 15 },
+        { "id": "w5", "jointStart": "j6", "jointEnd": "j4", "thickness": 15 },
+        { "id": "w6", "jointStart": "j4", "jointEnd": "j1", "thickness": 15 },
+        { "id": "w7", "jointStart": "j5", "jointEnd": "j6", "thickness": 12 }
+      ],
+      "rooms": [
+        {
+          "id": "r1",
+          "joints": ["j1", "j5", "j6", "j4"],
+          "name": "Living Room",
+          "color": "hsla(210, 100%, 65%, 0.15)"
+        },
+        {
+          "id": "r2",
+          "joints": ["j5", "j2", "j3", "j6"],
+          "name": "Primary Bedroom",
+          "color": "hsla(280, 100%, 65%, 0.15)"
+        }
+      ],
+      "fixtures": [
+        { "id": "f1", "wallId": "w6", "type": "window", "position": 0.5, "width": 100 },
+        { "id": "f2", "wallId": "w3", "type": "window", "position": 0.5, "width": 80 },
+        { "id": "f3", "wallId": "w7", "type": "door", "position": 0.3, "width": 80 },
+        { "id": "f4", "wallId": "w5", "type": "door", "position": 0.5, "width": 85 }
+      ]
+    };
+
+    let renderer;
+
+    // Load initial layout
+    async function initApp() {
+      try {
+        const response = await fetch('./data.json');
+        if (!response.ok) throw new Error('Data file not found');
+        appData = await response.json();
+      } catch (err) {
+        console.warn('Could not fetch data.json, falling back to embedded template:', err);
+        appData = JSON.parse(JSON.stringify(defaultTemplate));
+      }
+
+      // Start the renderer
+      renderer = new CADRenderer(
+        'stage-container',
+        appData,
+        onDataChanged,
+        onElementSelected
+      );
+
+      setupUIBindings();
+      updateProjectStatistics();
+      updateSchemaViewer();
+    }
+
+    // Callback: Whenever canvas interactions modify layout coordinates or elements
+    function onDataChanged() {
+      updateProjectStatistics();
+      updateSchemaViewer();
+    }
+
+    // Callback: When an element is selected on canvas, update the property inspector
+    function onElementSelected(selected) {
+      const inspectorDiv = document.getElementById('properties-inspector');
+      
+      if (!selected) {
+        inspectorDiv.innerHTML = `
+          <div class="empty-properties">
+            <i class="fa-solid fa-sliders"></i>
+            <span>Click on any wall, joint, room, or door to inspect and adjust metrics.</span>
+          </div>
+        `;
+        return;
+      }
+
+      const { type, id } = selected;
+      
+      if (type === 'joint') {
+        const joint = appData.joints.find(j => j.id === id);
+        if (!joint) return;
+
+        inspectorDiv.innerHTML = `
+          <div class="inspector-card">
+            <div class="inspector-title-area">
+              <h4>Joint Node</h4>
+              <span class="inspector-tag">BIM Node</span>
+            </div>
+            <div class="property-group">
+              <label>Node ID</label>
+              <input type="text" value="${joint.id}" disabled>
+            </div>
+            <div class="property-group">
+              <label>Coordinate X (px)</label>
+              <input type="number" id="inp-joint-x" value="${Math.round(joint.x)}">
+            </div>
+            <div class="property-group">
+              <label>Coordinate Y (px)</label>
+              <input type="number" id="inp-joint-y" value="${Math.round(joint.y)}">
+            </div>
+            <button class="inspector-delete-btn" id="btn-delete-element"><i class="fa-solid fa-trash"></i> Delete Joint</button>
+          </div>
+        `;
+
+        document.getElementById('inp-joint-x').addEventListener('input', (e) => {
+          joint.x = Number(e.target.value);
+          renderer.render();
+          onDataChanged();
+        });
+
+        document.getElementById('inp-joint-y').addEventListener('input', (e) => {
+          joint.y = Number(e.target.value);
+          renderer.render();
+          onDataChanged();
+        });
+      }
+
+      else if (type === 'wall') {
+        const wall = appData.walls.find(w => w.id === id);
+        if (!wall) return;
+
+        const jointsMap = {};
+        appData.joints.forEach(j => { jointsMap[j.id] = j; });
+        const geom = MathEngine.getWallGeometry(wall, jointsMap);
+        const lenM = geom ? (geom.length / renderer.pixelScale).toFixed(2) : 0;
+
+        inspectorDiv.innerHTML = `
+          <div class="inspector-card">
+            <div class="inspector-title-area">
+              <h4>Wall Element</h4>
+              <span class="inspector-tag">BIM Wall</span>
+            </div>
+            <div class="property-group">
+              <label>Wall ID</label>
+              <input type="text" value="${wall.id}" disabled>
+            </div>
+            <div class="property-group">
+              <label>Physical Length (m)</label>
+              <input type="text" value="${lenM} meters" disabled style="background: rgba(255,255,255,0.02)">
+            </div>
+            <div class="property-group">
+              <label>Thickness (cm)</label>
+              <input type="number" id="inp-wall-thick" value="${wall.thickness || 15}" min="5" max="50">
+            </div>
+            <button class="inspector-delete-btn" id="btn-delete-element"><i class="fa-solid fa-trash"></i> Delete Wall</button>
+          </div>
+        `;
+
+        document.getElementById('inp-wall-thick').addEventListener('input', (e) => {
+          wall.thickness = Math.max(5, Math.min(50, Number(e.target.value)));
+          renderer.render();
+          onDataChanged();
+        });
+      }
+
+      else if (type === 'room') {
+        const room = appData.rooms.find(r => r.id === id);
+        if (!room) return;
+
+        inspectorDiv.innerHTML = `
+          <div class="inspector-card">
+            <div class="inspector-title-area">
+              <h4>Room Component</h4>
+              <span class="inspector-tag">Shaded Room</span>
+            </div>
+            <div class="property-group">
+              <label>Room Name</label>
+              <input type="text" id="inp-room-name" value="${room.name || ''}">
+            </div>
+            <div class="property-group">
+              <label>Theme Overlay</label>
+              <select id="inp-room-color">
+                <option value="hsla(210, 100%, 65%, 0.15)" ${room.color.includes('210') ? 'selected' : ''}>Cyber Blue</option>
+                <option value="hsla(280, 100%, 65%, 0.15)" ${room.color.includes('280') ? 'selected' : ''}>Royal Violet</option>
+                <option value="hsla(150, 100%, 60%, 0.15)" ${room.color.includes('150') ? 'selected' : ''}>Eco Green</option>
+                <option value="hsla(340, 100%, 65%, 0.15)" ${room.color.includes('340') ? 'selected' : ''}>Neon Pink</option>
+                <option value="hsla(45, 100%, 60%, 0.15)" ${room.color.includes('45') ? 'selected' : ''}>Warm Amber</option>
+              </select>
+            </div>
+            <button class="inspector-delete-btn" id="btn-delete-element"><i class="fa-solid fa-trash"></i> Delete Shaded Room</button>
+          </div>
+        `;
+
+        document.getElementById('inp-room-name').addEventListener('input', (e) => {
+          room.name = e.target.value;
+          renderer.render();
+          onDataChanged();
+        });
+
+        document.getElementById('inp-room-color').addEventListener('change', (e) => {
+          room.color = e.target.value;
+          renderer.render();
+          onDataChanged();
+        });
+      }
+
+      else if (type === 'fixture') {
+        const fix = appData.fixtures.find(f => f.id === id);
+        if (!fix) return;
+
+        inspectorDiv.innerHTML = `
+          <div class="inspector-card">
+            <div class="inspector-title-area">
+              <h4>Fixture Asset</h4>
+              <span class="inspector-tag">${fix.type}</span>
+            </div>
+            <div class="property-group">
+              <label>Fixture Type</label>
+              <input type="text" value="${fix.type.toUpperCase()}" disabled>
+            </div>
+            <div class="property-group">
+              <label>Width Size (cm)</label>
+              <input type="number" id="inp-fix-width" value="${fix.width || 80}" min="40" max="250">
+            </div>
+            <div class="property-group">
+              <label>Wall Position (slider %)</label>
+              <input type="range" id="inp-fix-pos" min="0.05" max="0.95" step="0.01" value="${fix.position}">
+            </div>
+            <button class="inspector-delete-btn" id="btn-delete-element"><i class="fa-solid fa-trash"></i> Delete Fixture</button>
+          </div>
+        `;
+
+        document.getElementById('inp-fix-width').addEventListener('input', (e) => {
+          fix.width = Math.max(40, Math.min(250, Number(e.target.value)));
+          renderer.render();
+          onDataChanged();
+        });
+
+        document.getElementById('inp-fix-pos').addEventListener('input', (e) => {
+          fix.position = Number(e.target.value);
+          renderer.render();
+          onDataChanged();
+        });
+      }
+
+      // Bind delete button
+      const delBtn = document.getElementById('btn-delete-element');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          deleteElement(type, id);
+        });
+      }
+    }
+
+    // Delete selected element and clean up orphaned associations
+    function deleteElement(type, id) {
+      if (type === 'joint') {
+        // Delete joint
+        appData.joints = appData.joints.filter(j => j.id !== id);
+        // Cascade delete connected walls
+        appData.walls = appData.walls.filter(w => w.jointStart !== id && w.jointEnd !== id);
+        // Cascade delete rooms using this joint
+        appData.rooms = appData.rooms.filter(r => !r.joints.includes(id));
+      } else if (type === 'wall') {
+        appData.walls = appData.walls.filter(w => w.id !== id);
+        // Cascade delete fixtures attached to this wall
+        appData.fixtures = appData.fixtures.filter(f => f.wallId !== id);
+      } else if (type === 'room') {
+        appData.rooms = appData.rooms.filter(r => r.id !== id);
+      } else if (type === 'fixture') {
+        appData.fixtures = appData.fixtures.filter(f => f.id !== id);
+      }
+
+      renderer.selectedElement = null;
+      onElementSelected(null);
+      renderer.render();
+      onDataChanged();
+    }
+
+    // Project Calculations & Stats Aggregator
+    function updateProjectStatistics() {
+      const jointsMap = {};
+      appData.joints.forEach(j => { jointsMap[j.id] = j; });
+
+      // Total Footprint area
+      let totalArea = 0;
+      appData.rooms.forEach((room) => {
+        const points = [];
+        room.joints.forEach((jid) => {
+          const j = jointsMap[jid];
+          if (j) points.push({ x: j.x, y: j.y });
+        });
+        if (points.length >= 3) {
+          totalArea += MathEngine.calculatePolygonArea(points, renderer.pixelScale);
+        }
+      });
+
+      document.getElementById('stats-total-area').textContent = `${totalArea.toFixed(2)} m²`;
+      document.getElementById('stats-walls-joints').textContent = `${appData.walls.length} / ${appData.joints.length}`;
+      document.getElementById('stats-fixtures').textContent = `${appData.fixtures.length}`;
+    }
+
+    // Synchronize live JSON viewer
+    function updateSchemaViewer() {
+      const codeBlock = document.getElementById('schema-viewer-code');
+      if (codeBlock) {
+        codeBlock.textContent = JSON.stringify(appData, null, 2);
+      }
+    }
+
+    // UI Wireframe bindings
+    function setupUIBindings() {
+      // 1. Tool selection buttons click
+      const toolButtons = document.querySelectorAll('.tool-btn');
+      toolButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          toolButtons.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+
+          const mode = btn.dataset.mode;
+          renderer.setMode(mode);
+
+          // Update floating status badge and left panel tip
+          const badgeText = document.getElementById('canvas-mode-indicator');
+          const tipText = document.getElementById('editor-hint');
+
+          if (mode === 'select') {
+            badgeText.textContent = 'Interactive Select Mode';
+            tipText.textContent = 'Select / Edit Mode: Drag the circular wall joints to adjust room dimensions. Clicking on a wall or fixture will open its properties inspector.';
+          } else if (mode === 'draw_wall') {
+            badgeText.textContent = 'CAD Mode: Drawing Wall';
+            tipText.textContent = 'Draw Wall Mode: Click to place joints. Click successive joints to chain walls. Press ESC to end drawing. Hold SHIFT for orthogonal lines.';
+          } else if (mode === 'add_door') {
+            badgeText.textContent = 'CAD Mode: Insert Swing Door';
+            tipText.textContent = 'Add Door Mode: Hover your cursor over any existing wall. You will see a snapping highlight. Click to place a door.';
+          } else if (mode === 'add_window') {
+            badgeText.textContent = 'CAD Mode: Insert Double Pane Window';
+            tipText.textContent = 'Add Window Mode: Hover your cursor over any existing wall. You will see a snapping highlight. Click to place a window.';
+          }
+        });
+      });
+
+      // Keyboard hotkeys for tools (quick select)
+      window.addEventListener('keydown', (e) => {
+        const activeElem = document.activeElement;
+        // Don't trigger shortcuts when typing in properties fields
+        if (activeElem && (activeElem.tagName === 'INPUT' || activeElem.tagName === 'SELECT')) {
+          return;
+        }
+
+        if (e.key.toLowerCase() === 'v') {
+          document.getElementById('tool-select').click();
+        } else if (e.key.toLowerCase() === 'w') {
+          document.getElementById('tool-wall').click();
+        } else if (e.key.toLowerCase() === 'd') {
+          document.getElementById('tool-door').click();
+        } else if (e.key.toLowerCase() === 'g') {
+          document.getElementById('tool-window').click();
+        }
+      });
+
+      // 2. Define Room Shading
+      document.getElementById('btn-create-room').addEventListener('click', () => {
+        // Simple automatic boundary creation:
+        // Prompt user to select joints or create one quickly
+        if (appData.joints.length < 3) {
+          alert('You need at least 3 joint nodes to define a room space.');
+          return;
+        }
+
+        // Try to construct a room path using selected joint or largest clockwise path
+        // For simplicity and CAD customization, we will find the main loop or let the user create a default room boundary from existing nodes
+        const defaultRoomName = prompt('Enter name of the room:', 'Guest Bedroom');
+        if (!defaultRoomName) return;
+
+        // Auto-group first 4 outer joints if they exist, or standard chain
+        const roomJoints = appData.joints.slice(0, 4).map(j => j.id);
+        
+        const newRoom = {
+          id: 'r' + (Date.now() + Math.floor(Math.random() * 1000)),
+          joints: roomJoints,
+          name: defaultRoomName,
+          color: `hsla(${Math.floor(Math.random() * 360)}, 100%, 65%, 0.15)`
+        };
+
+        appData.rooms.push(newRoom);
+        renderer.render();
+        onDataChanged();
+        
+        // Auto-select the newly created room
+        renderer.selectedElement = { type: 'room', id: newRoom.id };
+        onElementSelected(renderer.selectedElement);
+        renderer.render();
+      });
+
+      // 3. Viewport controls
+      document.getElementById('zoom-in').addEventListener('click', () => renderer.zoom(1.2));
+      document.getElementById('zoom-out').addEventListener('click', () => renderer.zoom(0.8));
+      document.getElementById('zoom-fit').addEventListener('click', () => {
+        renderer.stage.position({ x: renderer.stage.width() / 2 - 350, y: renderer.stage.height() / 2 - 250 });
+        renderer.stage.scale({ x: 1, y: 1 });
+        renderer.render();
+      });
+
+      // 4. Header buttons
+      document.getElementById('action-reset').addEventListener('click', () => {
+        if (confirm('Are you sure you want to reset the planner layout to the initial studio template?')) {
+          appData = JSON.parse(JSON.stringify(defaultTemplate));
+          renderer.data = appData;
+          renderer.selectedElement = null;
+          onElementSelected(null);
+          renderer.render();
+          onDataChanged();
+        }
+      });
+
+      // Import JSON file
+      const importInput = document.getElementById('import-file-input');
+      document.getElementById('action-import').addEventListener('click', () => {
+        importInput.click();
+      });
+
+      importInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const parsed = JSON.parse(event.target.result);
+            if (!parsed.joints || !parsed.walls) {
+              throw new Error('Missing core joints or walls structures in JSON.');
+            }
+            appData = parsed;
+            renderer.data = appData;
+            renderer.selectedElement = null;
+            onElementSelected(null);
+            renderer.render();
+            onDataChanged();
+          } catch (err) {
+            alert('Error parsing JSON schema: ' + err.message);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Export CAD Schema
+      document.getElementById('action-export').addEventListener('click', () => {
+        const dataStr = JSON.stringify(appData, null, 2);
+        const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
+        
+        const exportFileDefaultName = 'floorplan_schema.json';
+        
+        const linkElement = document.createElement('a');
+        linkElement.setAttribute('href', dataUri);
+        linkElement.setAttribute('download', exportFileDefaultName);
+        linkElement.click();
+      });
+    }
+
+    // Start
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
